@@ -32,6 +32,19 @@ class DisplayFlagsTest {
         )
     }
 
+    @Test fun explicitTopFocusCompatibilityKeepsOwnFocusAndDropsOnlyStealPrevention() {
+        val flags = ShellService.displayFlags(sdk = 34, trusted = true, allowTopFocus = true)
+        assertEquals(base or touchFeedbackDisabled or trusted or ownDisplayGroup or alwaysUnlocked or ownFocus, flags)
+        assertEquals(ownFocus, flags and ownFocus)
+    }
+
+    @Test fun topFocusCompatibilityDoesNotAddTrustedFlagsOrChangeOlderAndroid() {
+        for (sdk in listOf(32, 33, 34)) {
+            assertEquals(ShellService.displayFlags(sdk, false), ShellService.displayFlags(sdk, false, allowTopFocus = true))
+        }
+        assertEquals(ShellService.displayFlags(33, true), ShellService.displayFlags(33, true, allowTopFocus = true))
+    }
+
     @Test fun untrustedFlagsOnAndroid14DropOnlyTheTrustedOnes() {
         val flags = ShellService.displayFlags(sdk = 34, trusted = false)
         assertEquals(base or touchFeedbackDisabled, flags)

@@ -42,12 +42,13 @@ object HelperProcess {
     @JvmStatic
     fun main(args: Array<String>) {
         if (args.size < 3) {
-            MikaLog.e(TAG, "usage: HelperMain <package> <uid> <cert-sha256> (nonce on stdin)")
+            MikaLog.e(TAG, "usage: HelperMain <package> <uid> <cert-sha256> [--allow-top-focus] (nonce on stdin)")
             exitProcess(2)
         }
         val packageName = args[0]
         val appUid = args[1].toIntOrNull() ?: exitProcess(2)
         val certPin = args[2]
+        val allowTopFocus = args.getOrNull(3) == "--allow-top-focus"
         // 读完就关:标准输入只用来递口令
         val launchNonce = runCatching { System.`in`.bufferedReader().readLine()?.trim() }.getOrNull()
         runCatching { System.`in`.close() }
@@ -55,10 +56,11 @@ object HelperProcess {
             MikaLog.e(TAG, "no nonce on stdin")
             exitProcess(2)
         }
-        if (HelperHandoff.mustDropRoot(Process.myUid())) relaunchAsShell(packageName, appUid, certPin, launchNonce)
+        if (HelperHandoff.mustDropRoot(Process.myUid())) relaunchAsShell(packageName, appUid, certPin, launchNonce, allowTopFocus)
         // ShellContext 自建 ActivityThread 时要有主线程 Looper
         Looper.prepareMainLooper()
-        val service = ShellService(allowedUid = appUid)
+        if (allowTopFocus) MikaLog.w(TAG, "top-focus compatibility enabled; main-screen input is not isolated")
+        val service = ShellService(allowedUid = appUid, allowTopFocus = allowTopFocus)
         // 上次在静音中被杀、没来得及恢复的 App,先把声音还回去
         service.recoverMuted()
         val helper = Helper(service, packageName, appUid, certPin)
@@ -71,11 +73,13 @@ object HelperProcess {
      * 以及 Shizuku 的 root 模式下由 UserService 转起的(见 [ShellService.startShellHelper])。Mika 只收 shell 交来的助手。
      * Binder 认的是进程打开 /dev/binder 时的身份,本进程里改 uid 不算数:先降成 shell,再以 shell 身份另起一个助手,把口令交给它。
      */
-    private fun relaunchAsShell(packageName: String, appUid: Int, certPin: String, nonce: String): Nothing {
+    private fun relaunchAsShell(packageName: String, appUid: Int, certPin: String, nonce: String, allowTopFocus: Boolean): Nothing {
         try {
             android.system.Os.setgid(HelperHandoff.SHELL_UID)
             android.system.Os.setuid(HelperHandoff.SHELL_UID)
-            val child = ProcessBuilder(HelperHandoff.helperArgs(packageName, appUid, certPin))
+            val helperArgs = HelperHandoff.helperArgs(packageName, appUid, certPin) +
+                if (allowTopFocus) listOf("--allow-top-focus") else emptyList()
+            val child = ProcessBuilder(helperArgs)
                 .redirectOutput(File("/dev/null")).redirectError(File("/dev/null"))
                 .start()
             child.outputStream.use { it.write(HelperHandoff.stdinLine(nonce)) }
