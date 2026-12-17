@@ -183,3 +183,8 @@ allprojects {
     }
 }
 ```
+
+Migration validation (2026-12-17): merged fork main `31b9acb8` into the
+compatibility feature branch without conflicts. The merged source compiled and
+all 40 selected `*Display*Test` tests passed (0 failures/errors/skips). This
+migration did not rebuild/install an APK or repeat the phone publication test.
