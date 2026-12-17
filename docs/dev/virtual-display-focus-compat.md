@@ -61,6 +61,45 @@ Mika intentionally rejects an external helper APK, even at the same version.
 An attempted external-APK handoff returned StaleApk; the stock helper restored
 itself. No identity checks were weakened.
 
+### Daily Dev USB startup
+
+The work phones use Mika Dev (`com.wangzan101.mika.dev`). Its startup script
+lives under `.mika.dev`, not the official app's `.mika` directory. If only Dev
+is installed, the official script does not exist. After a reboot, unlock and
+open Dev, then run this PowerShell example (Huawei serial; replace it for
+another phone):
+
+```powershell
+$deviceSerial = '94GVB22B24012645'
+$mikaPackage = 'com.wangzan101.mika.dev'
+$mikaPy = 'D:\soft\mika-cli-venv\Scripts\python.exe'
+$mika = 'D:\soft\mika-source\companions\mika\scripts\mika_cli.py'
+$env:PYTHONIOENCODING = 'utf-8'
+adb devices -l
+adb -s $deviceSerial shell pm path $mikaPackage
+adb -s $deviceSerial tcpip 5555
+Start-Sleep -Seconds 3
+adb -s $deviceSerial wait-for-device
+adb -s $deviceSerial shell sh /sdcard/Android/data/$mikaPackage/files/usb-start.sh
+& $mikaPy $mika connect --device $deviceSerial --package $mikaPackage --json
+& $mikaPy $mika doctor --device $deviceSerial --package $mikaPackage --json
+```
+
+Check that `pm path` returns an installed APK. Keep the same explicit device
+and package on subsequent CLI operations, including screen and task commands.
+The CLI default is still the official package. When using the official app,
+change both the script directory and CLI package to `com.wangzan101.mika`.
+Do not mix the two. Do not restart a helper holding an active draft task.
+
+This is ordinary Dev startup, without `--allow-top-focus`. Huawei NCO-AL00 /
+Android 12 completed one text-and-image comment publication with this startup
+on 2026-12-18: task `3a38e304-03f8-4895-aed7-1f8a7577c6b4`, one send click,
+platform success feedback, ledger `published`, final task `done`. The Android
+14 flag patch does not apply on Android 12; this single success neither proves
+that patch fixed Huawei nor establishes long-term stability.
+
+### Optional Android 14 focus compatibility startup
+
 After unlocking and opening Mika Dev, enable its normal computer connection
 and configure the model/permissions. Then, with no active Dev tasks:
 
