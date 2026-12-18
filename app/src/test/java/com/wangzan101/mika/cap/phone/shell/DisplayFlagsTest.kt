@@ -25,11 +25,23 @@ class DisplayFlagsTest {
 
     private val base = public or ownContentOnly or supportsTouch or rotatesWithContent or destroyContentOnRemoval
 
-    @Test fun trustedFlagsOnAndroid14AreUnchanged() {
+    @Test fun trustedFlagsOnAndroid14DefaultToTopFocusCompatibility() {
         assertEquals(
-            base or touchFeedbackDisabled or trusted or ownDisplayGroup or alwaysUnlocked or ownFocus or stealTopFocusDisabled,
+            base or touchFeedbackDisabled or trusted or ownDisplayGroup or alwaysUnlocked or ownFocus,
             ShellService.displayFlags(sdk = 34, trusted = true),
         )
+    }
+
+    @Test fun explicitIsolationRetainsStealPrevention() {
+        val flags = ShellService.displayFlags(sdk = 34, trusted = true, allowTopFocus = false)
+        assertEquals(ownFocus or stealTopFocusDisabled, flags and (ownFocus or stealTopFocusDisabled))
+    }
+
+    @Test fun helperStartupDefaultsToCompatibilityAndAllowsExplicitIsolation() {
+        val identity = arrayOf("package", "10001", "cert")
+        assertTrue(HelperProcess.allowTopFocus(identity))
+        assertTrue(HelperProcess.allowTopFocus(identity + "--allow-top-focus"))
+        assertFalse(HelperProcess.allowTopFocus(identity + "--isolate-top-focus"))
     }
 
     @Test fun explicitTopFocusCompatibilityKeepsOwnFocusAndDropsOnlyStealPrevention() {

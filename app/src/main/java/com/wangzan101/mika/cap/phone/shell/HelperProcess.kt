@@ -39,16 +39,18 @@ import kotlin.system.exitProcess
 object HelperProcess {
     private const val TAG = "MikaHelper"
 
+    internal fun allowTopFocus(args: Array<String>): Boolean = args.getOrNull(3) != "--isolate-top-focus"
+
     @JvmStatic
     fun main(args: Array<String>) {
         if (args.size < 3) {
-            MikaLog.e(TAG, "usage: HelperMain <package> <uid> <cert-sha256> [--allow-top-focus] (nonce on stdin)")
+            MikaLog.e(TAG, "usage: HelperMain <package> <uid> <cert-sha256> [--allow-top-focus|--isolate-top-focus] (nonce on stdin)")
             exitProcess(2)
         }
         val packageName = args[0]
         val appUid = args[1].toIntOrNull() ?: exitProcess(2)
         val certPin = args[2]
-        val allowTopFocus = args.getOrNull(3) == "--allow-top-focus"
+        val allowTopFocus = allowTopFocus(args)
         // 读完就关:标准输入只用来递口令
         val launchNonce = runCatching { System.`in`.bufferedReader().readLine()?.trim() }.getOrNull()
         runCatching { System.`in`.close() }
@@ -78,7 +80,7 @@ object HelperProcess {
             android.system.Os.setgid(HelperHandoff.SHELL_UID)
             android.system.Os.setuid(HelperHandoff.SHELL_UID)
             val helperArgs = HelperHandoff.helperArgs(packageName, appUid, certPin) +
-                if (allowTopFocus) listOf("--allow-top-focus") else emptyList()
+                if (allowTopFocus) listOf("--allow-top-focus") else listOf("--isolate-top-focus")
             val child = ProcessBuilder(helperArgs)
                 .redirectOutput(File("/dev/null")).redirectError(File("/dev/null"))
                 .start()

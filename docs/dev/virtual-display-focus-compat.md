@@ -15,17 +15,19 @@ the editor and keyboard appear. Restoring the flag reproduced the failure;
 removing it again restored the editor. This identifies an interaction on this
 specific device, not an Android-wide fix or proof about other apps/ROMs.
 
-`HelperProcess` now accepts an explicit fourth argument `--allow-top-focus`
-and passes it to `ShellService`. Root-to-shell relaunch preserves the option.
-`ShellDisplayOps` uses it only to omit STEAL_TOP_FOCUS_DISABLED on trusted
-Android 14+ displays. Default flags, OWN_FOCUS and untrusted fallback remain.
+`HelperProcess` and `ShellService` now default to top-focus compatibility for
+USB, wireless-debugging and direct service startup. The explicit fourth argument
+`--allow-top-focus` remains supported; `--isolate-top-focus` restores the earlier
+isolation mode. Root-to-shell relaunch preserves either choice. `ShellDisplayOps`
+omits STEAL_TOP_FOCUS_DISABLED only on trusted Android 14+ displays; OWN_FOCUS,
+older Android flags and untrusted fallback remain unchanged.
 
 ## Scenario and recovery contract
 
 | Input/state | Required result | Recovery |
 | --- | --- | --- |
-| Normal USB/Shizuku startup | Original flags and main-screen focus isolation | No migration |
-| Explicit `--allow-top-focus`, trusted Android 14+ | Keep OWN_FOCUS, remove only STEAL_TOP_FOCUS_DISABLED | Restart helper without the option |
+| Normal USB/Shizuku startup on updated APK | Default compatibility on trusted Android 14+ | Install matching updated Dev APK only with no active tasks |
+| Default / explicit `--allow-top-focus`, trusted Android 14+ | Keep OWN_FOCUS, remove only STEAL_TOP_FOCUS_DISABLED | Explicit `--isolate-top-focus` |
 | Untrusted or older Android | Original flags and fallback behavior | Existing limitations remain |
 | Existing comment draft | Preserve text, images and emojis | Never clear a draft to pass a test |
 | Transparent editor | Stop typing and tapping | Capture screen, activity/window/IME state |
@@ -91,14 +93,16 @@ The CLI default is still the official package. When using the official app,
 change both the script directory and CLI package to `com.wangzan101.mika`.
 Do not mix the two. Do not restart a helper holding an active draft task.
 
-This is ordinary Dev startup, without `--allow-top-focus`. Huawei NCO-AL00 /
+Updated Dev builds enable compatibility even without an explicit argument.
+Previously installed APKs still require the launcher below; changing source
+does not change a running helper. Huawei NCO-AL00 /
 Android 12 completed one text-and-image comment publication with this startup
 on 2026-12-18: task `3a38e304-03f8-4895-aed7-1f8a7577c6b4`, one send click,
 platform success feedback, ledger `published`, final task `done`. The Android
 14 flag patch does not apply on Android 12; this single success neither proves
 that patch fixed Huawei nor establishes long-term stability.
 
-### Optional Android 14 focus compatibility startup
+### Compatibility launcher for installed Dev builds
 
 After unlocking and opening Mika Dev, enable its normal computer connection
 and configure the model/permissions. Then, with no active Dev tasks:
@@ -114,9 +118,29 @@ The original USB script is not edited and its nonce is not printed or saved.
 The original official app and helper are unaffected. After reboot, open Dev
 and rerun the launcher. For rollback, end all Dev tasks, stop only
 `com.wangzan101.mika.dev:helper`, wait for a fresh Dev USB script, and run that
-original script without the option (or use the official Mika app).
+launcher with `--isolate-top-focus`. This preserves the original startup script,
+signature pin and nonce; on older patched APKs the non-allow argument selects
+their existing isolated default. Never restart a helper holding a draft.
 
 ## Verification record (2026-12-17)
+
+Current default-mode change (2026-12-18): all 9 `DisplayFlagsTest` tests pass
+(0 failures/errors/skips), covering default compatibility, explicit isolation,
+helper argument parsing, trusted/untrusted flags and older Android behavior.
+`:app:assembleDebug -PdevInstall` succeeded. On 2026-12-18 at 15:45, after the
+owner stopped draft validation and authorized upgrading, the current OnePlus
+task was cancelled and the Dev APK was installed with `adb install -r`, keeping
+app data. The installed APK SHA-256 matches
+`ff761bf6280ff663261138e2bcceaec3c81e96509af3651ce0c9123b983d6e78`.
+Automatic helper recovery logged `top-focus compatibility enabled` and a
+successful handoff; its command line contained neither focus option, verifying
+the new default. CLI connect and doctor returned ready. Version remains
+0.1.67 (code 68); use the hash to identify this build. At 15:47 the owner also
+authorized updating Huawei. With no active tasks, the same APK was installed
+with `adb install -r`; its installed hash matches, and connect/doctor returned
+ready with helper available. Huawei remains Android 12, so the Android 14+
+virtual-display flag adjustment does not apply there.
+These checks do not constitute a new phone editor or image-picker acceptance run.
 
 - Red: new flag regression failed against original behavior (7 tests, 1 failed).
 - Green: all 40 selected `*Display*Test` tests passed, including 7 flag tests.

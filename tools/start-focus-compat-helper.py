@@ -9,6 +9,7 @@ from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--device', required=True)
+parser.add_argument('--isolate-top-focus', action='store_true', help='Explicitly restore main-screen focus isolation')
 args = parser.parse_args()
 package = 'com.wangzan101.mika.dev'
 cli = Path(__file__).resolve().parents[1] / 'companions/mika/scripts/mika_cli.py'
@@ -45,7 +46,8 @@ needle = ' >/dev/null 2>&1 &)'
 if 'CLASSPATH=' not in script or script.count(needle) != 1:
     raise RuntimeError('Open Mika Dev once and retry; no fresh USB startup script')
 # Keep the installed APK path, signature pin and one-time nonce unchanged.
-patched = script.replace(needle, ' --allow-top-focus >/dev/null 2>&1 &)', 1)
+focus_option = '--isolate-top-focus' if args.isolate_top_focus else '--allow-top-focus'
+patched = script.replace(needle, f' {focus_option} >/dev/null 2>&1 &)', 1)
 result = adb('shell', 'sh', input=patched.encode('utf-8'))
 print(result.stdout.decode('utf-8').strip())
 print(mika('doctor'))
