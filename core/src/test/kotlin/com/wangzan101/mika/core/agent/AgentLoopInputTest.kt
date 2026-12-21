@@ -53,6 +53,30 @@ class AgentLoopInputTest {
 
     private fun JsonObject.s(k: String) = this[k]!!.jsonPrimitive.content
 
+    @Test fun rejectedQuestionCanBeCorrectedEvenWhenProgressClaimsComplete() = runTest {
+        val tooLong = call("ask_user", """{"prompt":"${"文".repeat(1001)}"}""")
+        val corrected = call("ask_user", """{"prompt":"${"文".repeat(1000)}"}""")
+        val m = FakeModel(
+            ModelReply(listOf(Part.Text("""<task_progress>{"criteria":["交接候选"],"complete":true}</task_progress>"""), tooLong), StopReason.ToolUse, null),
+            tools(corrected), finish(),
+        )
+        val l = loop(m)
+        val run = async { l.run("回传候选并等待回答") }
+        runCurrent()
+        assertTrue("invalid arguments must allow a corrected ask_user", l.state.value is TaskState.WaitingInput)
+        assertEquals("文".repeat(1000), (l.state.value as TaskState.WaitingInput).prompt)
+        assertTrue(m.offeredTools[1].contains("ask_user"))
+        val rejected = m.requests[1].flatMap { it.parts }.filterIsInstance<Part.ToolResult>().single()
+        assertTrue(rejected.content, rejected.isError && "invalid_arguments" in rejected.content)
+        assertTrue(l.answerInput("继续"))
+        com.wangzan101.mika.core.testing.assertAnswered(DONE, run.await())
+    }
+
+    @Test fun questionLengthLimitIsExposedToTheModel() {
+        val schema = Json.parseToJsonElement(com.wangzan101.mika.core.general.AskUser.def.spec().parametersJsonSchema).jsonObject
+        assertEquals("1000", schema["properties"]!!.jsonObject["prompt"]!!.jsonObject["maxLength"]!!.jsonPrimitive.content)
+    }
+
     @Test fun answerIsToolResult() = runTest {
         val c = ask()
         val m = FakeModel(tools(c), finish(), finish())

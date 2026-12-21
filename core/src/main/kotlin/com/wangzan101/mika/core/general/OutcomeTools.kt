@@ -50,7 +50,9 @@ internal object AskUser : AgentTool {
     override val risk = Risk.Read
     override val def = ToolDef("ask_user",
         Prompts.tool("ask_user"),
-        mapOf("prompt" to str("The question to show the user."),
+        mapOf("prompt" to buildJsonObject {
+                put("type", "string"); put("description", "The question to show the user; at most 1000 UTF-16 code units. Summarize long context without truncating identifiers or links."); put("maxLength", 1000)
+            },
             "options" to buildJsonObject {
                 put("type", "array"); put("description", "Optional 2-8 answer choices."); put("minItems", 2); put("maxItems", 8)
                 put("items", buildJsonObject { put("type", "string") })
