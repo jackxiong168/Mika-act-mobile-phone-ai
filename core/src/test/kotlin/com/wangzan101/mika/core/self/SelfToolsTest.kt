@@ -153,6 +153,43 @@ class SelfToolsTest {
         assertEquals("copy_failed", out["error"]!!.jsonPrimitive.content)
     }
 
+    @Test fun fileCopyPreservesUtf8AndReturnsOnlyMetadata() = runTest {
+        val body = "验车清单🚗\n第二行，原样保留。\n"
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        var copied: String? = null
+        val d = toolDispatcher(FakeScreen(), clipboardWrite = { copied = it; true }, clipboardFileRead = { bytes })
+        val out = d.execute(call("mika_copy", """{"filePath":"/sdcard/Download/HermesMatrixPosts/post-test/body.txt","expectedSha256":"$hash"}""")).content
+        assertEquals(body, copied)
+        assertEquals(hash, out["sha256"]!!.jsonPrimitive.content)
+        assertEquals(body.length.toString(), out["copied"]!!.jsonPrimitive.content)
+        assertFalse(out.toString().contains("验车"))
+    }
+
+    @Test fun badFileCopiesNeverChangeClipboard() = runTest {
+        var writes = 0
+        var reads = 0
+        var bytes = "原文".toByteArray(Charsets.UTF_8)
+        val d = toolDispatcher(FakeScreen(), clipboardWrite = { writes++; true }, clipboardFileRead = { reads++; bytes })
+        val path = "/sdcard/Download/HermesMatrixPosts/post-test/body.txt"
+        for (args in listOf(
+            """{"filePath":"/etc/private.txt","expectedSha256":"${"0".repeat(64)}"}""",
+            """{"filePath":"/sdcard/Download/HermesMatrixPosts/../private.txt","expectedSha256":"${"0".repeat(64)}"}""",
+            """{"filePath":"$path"}""",
+            """{"text":"fallback","filePath":"$path","expectedSha256":"${"0".repeat(64)}"}""",
+        )) assertEquals("false", d.execute(call("mika_copy", args)).content["ok"]!!.jsonPrimitive.content)
+        assertEquals(0, reads)
+        for ((content, expectedError) in listOf(bytes to "hash_mismatch", byteArrayOf(0xc3.toByte(), 0x28) to "invalid_encoding", ByteArray(16385) to "invalid_file")) {
+            bytes = content
+            val hash = if (expectedError == "hash_mismatch") "0".repeat(64)
+                else java.security.MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) }
+            val out = d.execute(call("mika_copy", """{"filePath":"$path","expectedSha256":"$hash"}""")).content
+            assertEquals("false", out["ok"]!!.jsonPrimitive.content)
+            assertEquals(expectedError, out["error"]!!.jsonPrimitive.content)
+        }
+        assertEquals(0, writes)
+    }
+
     @Test fun statusJsonHasNoNullDumps() {
         val json = SelfStatus(appVersion = "1", mainModel = null).toJson().toString()
         assertFalse(json, json.contains("null"))

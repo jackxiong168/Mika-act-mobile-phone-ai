@@ -149,17 +149,47 @@ internal object MikaCopy : SelfTool {
     override val def = ToolDef(
         "mika_copy",
         Prompts.tool("mika_copy"),
-        mapOf("text" to str("The text to put on the clipboard.")),
-        listOf("text"),
+        mapOf(
+            "text" to str("Text to copy. Omit when using filePath."),
+            "filePath" to str("UTF-8 delivery .txt file under /sdcard/Download/HermesMatrixPosts/. Copies directly without returning its contents. Mutually exclusive with text."),
+            "expectedSha256" to str("Required with filePath: the SHA-256 supplied by the PC delivery."),
+        ),
     )
 
     override fun available(ctx: ToolContext) = ctx.config.selfOperate != null || ctx.config.clipboardWrite != null
 
     override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
-        val text = a.str("text", max = 4000)!!
+        val direct = a.str("text", max = 4000)
+        val path = a.str("filePath", max = 1000)
+        val expected = a.str("expectedSha256", max = 64)
+        if ((direct == null) == (path == null) || (path == null && expected != null)) {
+            return fail("invalid_arguments", "Use either text or filePath with expectedSha256.")
+        }
+        var digest: String? = null
+        val text = if (path != null) {
+            if (!path.startsWith("/sdcard/Download/HermesMatrixPosts/") ||
+                path.split('/').any { it == ".." } || !path.endsWith(".txt")) {
+                return fail("invalid_path", "Use a .txt delivery file under /sdcard/Download/HermesMatrixPosts/.")
+            }
+            if (expected == null || !expected.matches(Regex("[0-9a-f]{64}"))) {
+                return fail("invalid_hash", "expectedSha256 must be a lowercase SHA-256.")
+            }
+            val read = ctx.config.clipboardFileRead ?: return fail("unavailable", "File clipboard input is unavailable.")
+            val bytes = try { read(path) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
+                return fail("file_read_failed", "Cannot read the delivery file.")
+            }
+            if (bytes.isEmpty() || bytes.size > 16384) return fail("invalid_file", "File must contain 1 to 16384 UTF-8 bytes.")
+            digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            if (digest != expected) return fail("hash_mismatch", "Delivery file hash differs; clipboard was not changed.")
+            try { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString() }
+            catch (_: java.nio.charset.CharacterCodingException) { return fail("invalid_encoding", "File must be UTF-8.") }
+        } else direct!!
         val copied = ctx.config.clipboardWrite?.invoke(text) ?: operate(ctx).copy(text)
         if (!copied) return fail("copy_failed", "The clipboard is not available.")
-        return ok { put("copied", text.length) }
+        return ok {
+            put("copied", text.length)
+            if (digest != null) put("sha256", digest)
+        }
     }
 }
 

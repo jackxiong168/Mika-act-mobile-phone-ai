@@ -63,6 +63,8 @@ internal class ToolConfig(
     val webFetch: com.wangzan101.mika.core.search.WebFetch? = null,
     /** 仅写手机剪贴板，不授予读取或操作 Mika 自身界面的能力。 */
     val clipboardWrite: (suspend (String) -> Boolean)? = null,
+    /** 仅供已授权发布交付文件直写剪贴板，文件内容不作为工具结果返回。 */
+    val clipboardFileRead: (suspend (String) -> ByteArray)? = null,
 )
 
 /** 一个任务里按规矩不收的记忆写入,到这么多条为止不计入连续失败;再多就照常计(见 [ToolContext.noteMemoryRefusal])。 */

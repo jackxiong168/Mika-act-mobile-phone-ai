@@ -265,6 +265,19 @@ internal suspend fun TaskRun.assembleTools(a: RunAssembly, m: RunModels, ph: Run
                 }.getOrDefault(false)
             } }
         } else null,
+        clipboardFileRead = if (!conditionCheck && !runSpec.readOnly && provenance.origin == RunOrigin.Mcp) {
+            { path -> withContext(Dispatchers.IO) {
+                require(path.matches(Regex("/sdcard/Download/HermesMatrixPosts/post-[0-9a-f]{24}/body\\.txt")))
+                // Shared Download text is blocked by scoped storage; use the existing USB helper,
+                // never request broad storage permission or expose a shell tool to the model.
+                val command = "root=\$(readlink -f /sdcard/Download/HermesMatrixPosts); " +
+                    "file=\$(readlink -f '$path'); case \"\$file\" in \"\$root\"/*) ;; *) exit 1;; esac; " +
+                    "test -f \"\$file\" && test -r \"\$file\" || exit 1; head -c 16385 \"\$file\" | base64"
+                val result = phoneServices.hub.shell.value?.runCommand(command) ?: error("helper unavailable")
+                require(result.getInt("exitCode", -1) == 0)
+                android.util.Base64.decode(result.getString("output").orEmpty(), android.util.Base64.DEFAULT)
+            } }
+        } else null,
         pluginTools = pluginTools, pluginScriptRunner = pluginRunner,
         pluginArgsDir = java.io.File(service.cacheDir, "plugin-args"),
         miniapps = miniApps)

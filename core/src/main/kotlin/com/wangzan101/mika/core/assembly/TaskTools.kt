@@ -197,6 +197,7 @@ fun toolDispatcher(
     /** 下载别人分享的技能;给了才提供 skill_import。 */
     skillFetch: com.wangzan101.mika.core.learn.skills.SkillFetch? = null,
     clipboardWrite: (suspend (String) -> Boolean)? = null,
+    clipboardFileRead: (suspend (String) -> ByteArray)? = null,
 ): ToolDispatcher {
     // 设备文件、授权文件夹:机主自己的任务(手机上、私聊渠道、定时)都能用
     val phoneFiles = deviceFiles?.takeIf {
@@ -211,7 +212,7 @@ fun toolDispatcher(
     val config = ToolConfig(visionEnabled, skills, recordFrames, vision, inlineScreen, adaptiveVision, memory, profile, utterances, conversationId,
         imageOps, scheduleTrigger, scheduleAdmin, runSpec, childHost, userScreens, personalSkills, selfConfig, runRecords, webSearch, self, selfOperate,
         screenshotStore?.let { store -> { path, png -> store.save(path, png) } }, taskMemory = taskMemory, notices = notices, skillFetch = skillFetch, webFetch = webFetch,
-        clipboardWrite = clipboardWrite)
+        clipboardWrite = clipboardWrite, clipboardFileRead = clipboardFileRead)
     val providers: List<CapabilityProvider> = listOf(
         object : CapabilityProvider {
             override val id = PHONE
