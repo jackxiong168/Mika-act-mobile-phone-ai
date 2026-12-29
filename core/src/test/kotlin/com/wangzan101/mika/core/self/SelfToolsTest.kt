@@ -138,6 +138,21 @@ class SelfToolsTest {
         assertEquals("hello", port.copied)
     }
 
+    @Test fun dedicatedClipboardPortDoesNotExposeOwnUiTools() = runTest {
+        var copied: String? = null
+        val d = toolDispatcher(FakeScreen(), clipboardWrite = { copied = it; true })
+        assertEquals(listOf("mika_copy"), d.definitions().map { it.name }.filter { it.startsWith("mika_") })
+        val out = d.execute(call("mika_copy", """{"text":"验车"}""")).content
+        assertEquals("true", out["ok"]!!.jsonPrimitive.content)
+        assertEquals("验车", copied)
+    }
+
+    @Test fun dedicatedClipboardFailureDoesNotFallBackToOwnUi() = runTest {
+        val d = toolDispatcher(FakeScreen(), clipboardWrite = { false })
+        val out = d.execute(call("mika_copy", """{"text":"验车"}""")).content
+        assertEquals("copy_failed", out["error"]!!.jsonPrimitive.content)
+    }
+
     @Test fun statusJsonHasNoNullDumps() {
         val json = SelfStatus(appVersion = "1", mainModel = null).toJson().toString()
         assertFalse(json, json.contains("null"))

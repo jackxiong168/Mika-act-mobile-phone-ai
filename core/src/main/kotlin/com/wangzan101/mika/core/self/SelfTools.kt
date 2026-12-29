@@ -153,11 +153,12 @@ internal object MikaCopy : SelfTool {
         listOf("text"),
     )
 
-    override fun available(ctx: ToolContext) = ctx.config.selfOperate != null
+    override fun available(ctx: ToolContext) = ctx.config.selfOperate != null || ctx.config.clipboardWrite != null
 
     override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
         val text = a.str("text", max = 4000)!!
-        if (!operate(ctx).copy(text)) return fail("copy_failed", "The clipboard is not available.")
+        val copied = ctx.config.clipboardWrite?.invoke(text) ?: operate(ctx).copy(text)
+        if (!copied) return fail("copy_failed", "The clipboard is not available.")
         return ok { put("copied", text.length) }
     }
 }

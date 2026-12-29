@@ -1,5 +1,9 @@
 package com.wangzan101.mika.task
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.wangzan101.mika.diag.MikaLog
 import com.wangzan101.mika.core.safety.gate.ConfirmationGate
 import com.wangzan101.mika.R
@@ -252,6 +256,15 @@ internal suspend fun TaskRun.assembleTools(a: RunAssembly, m: RunModels, ph: Run
         // 看/操作 Mika 自己:有自身端口(手机 UI 主任务)就都给
         self = selfPort,
         selfOperate = selfPort,
+        clipboardWrite = if (!conditionCheck && !runSpec.readOnly && provenance.origin == RunOrigin.Mcp) {
+            { text -> withContext(Dispatchers.Main) {
+                runCatching {
+                    val manager = service.getSystemService(ClipboardManager::class.java) ?: return@withContext false
+                    manager.setPrimaryClip(ClipData.newPlainText("Mika", text))
+                    true
+                }.getOrDefault(false)
+            } }
+        } else null,
         pluginTools = pluginTools, pluginScriptRunner = pluginRunner,
         pluginArgsDir = java.io.File(service.cacheDir, "plugin-args"),
         miniapps = miniApps)
